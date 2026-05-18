@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Create VM — CloudPe / Virtuozzo OpenStack API Testing</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --card: #1e293b;
+    --border: #334155;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --accent: #3b82f6;
+    --accent-hover: #2563eb;
+    --success: #10b981;
+    --error: #ef4444;
+    --warn: #f59e0b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding: 24px;
+    line-height: 1.5;
+  }
+  .container { max-width: 760px; margin: 0 auto; }
+  h1 { margin: 0 0 20px; font-size: 24px; }
+  h2 {
+    margin: 0 0 16px;
+    font-size: 18px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 24px;
+    margin-bottom: 20px;
+  }
+  .card.disabled { opacity: 0.5; pointer-events: none; }
+  .row { display: grid; gap: 12px; margin-bottom: 14px; }
+  .row.two { grid-template-columns: 1fr 1fr; }
+  label {
+    display: block;
+    font-size: 13px;
+    color: var(--muted);
+    margin-bottom: 4px;
+  }
+  label .req { color: var(--error); margin-left: 2px; }
+  input, select, button, textarea {
+    font: inherit;
+    width: 100%;
+    padding: 9px 12px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: #0b1220;
+    color: var(--text);
+    outline: none;
+  }
+  input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+  input:invalid:not(:placeholder-shown), select:invalid { border-color: var(--error); }
+  select:disabled, input:disabled { opacity: 0.5; cursor: not-allowed; }
+  button {
+    background: var(--accent);
+    border: none;
+    color: white;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 11px 18px;
+    width: auto;
+  }
+  button:hover:not(:disabled) { background: var(--accent-hover); }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  button.secondary { background: transparent; border: 1px solid var(--border); }
+  .actions { display: flex; gap: 10px; margin-top: 10px; }
+  .status {
+    padding: 10px 12px;
+    border-radius: 6px;
+    margin-top: 12px;
+    font-size: 13px;
+    white-space: pre-wrap;
+    word-break: break-word;
+    display: none;
+  }
+  .status.show { display: block; }
+  .status.ok { background: rgba(16, 185, 129, 0.1); border: 1px solid var(--success); color: #6ee7b7; }
+  .status.err { background: rgba(239, 68, 68, 0.1); border: 1px solid var(--error); color: #fca5a5; }
+  .status.info { background: rgba(59, 130, 246, 0.1); border: 1px solid var(--accent); color: #93c5fd; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  pre {
+    background: #0b1220;
+    padding: 12px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    overflow: auto;
+    max-height: 320px;
+    font-size: 12px;
+    margin: 0;
+  }
+  details { margin-top: 12px; }
+  summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+  .badge {
+    display: inline-block;
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 10px;
+    margin-left: 8px;
+    background: var(--border);
+    color: var(--muted);
+  }
+  .badge.ok { background: var(--success); color: #03261b; }
+  .card.collapsed > *:not(h2) { display: none; }
+  .card.collapsible h2 { cursor: pointer; user-select: none; }
+  .card.collapsible h2::after {
+    content: "▾";
+    float: right;
+    color: var(--muted);
+    transition: transform 0.2s;
+  }
+  .card.collapsed h2::after { content: "▸"; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Create VM — CloudPe / Virtuozzo OpenStack API Testing</h1>
+  <div class="hint" style="margin-bottom: 16px;">
+    Note: API method, endpoint &amp; payload can be viewed from the browser's DevTools &rarr; Network &rarr; Payload.
+  </div>
+
+  <!-- STEP 1: AUTHENTICATE -->
+  <section class="card" id="step1">
+    <h2>Step 1 — Authenticate <span class="badge" id="authBadge">not signed in</span></h2>
+
+    <div class="row">
+      <div>
+        <label>Server URL <span class="req">*</span></label>
+        <input id="serverUrl" type="url" required
+               placeholder="https://cmp.dashboard.controlcloud.app/openstack/14" />
+        <div class="hint">Keystone base from CMP &rarr; My Account &rarr; OpenStack Credentials.</div>
+      </div>
+    </div>
+    <div class="row two">
+      <div>
+        <label>Application Credential ID <span class="req">*</span></label>
+        <input id="appCredId" type="text" required placeholder="32-char id" />
+      </div>
+      <div>
+        <label>Application Credential Secret <span class="req">*</span></label>
+        <input id="appCredSecret" type="password" required placeholder="secret" />
+      </div>
+    </div>
+
+    <div class="row">
+      <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
+        <input id="rememberMe" type="checkbox" style="width:auto;" />
+        <span>Remember on this device</span>
+      </label>
+      <div class="hint" style="color: var(--warn);">
+        ⚠ Values are stored in browser localStorage as plain text — anyone with
+        access to this browser profile can read the secret. Use only on a
+        trusted machine.
+      </div>
+    </div>
+
+    <div class="actions">
+      <button id="authBtn" type="button">Authenticate</button>
+      <button id="signOutBtn" type="button" class="secondary" style="display:none">Sign out &amp; forget</button>
+    </div>
+    <div id="authStatus" class="status"></div>
+
+    <details id="authDetails" style="display:none">
+      <summary>Token / catalog</summary>
+      <pre id="authDump"></pre>
+    </details>
+  </section>
+
+  <!-- STEP 2: CREATE VM -->
+  <section class="card disabled" id="step2">
+    <h2>Step 2 — Create VM</h2>
+
+    <form id="vmForm">
+      <div class="row">
+        <div>
+          <label>VM name <span class="req">*</span></label>
+          <input id="name" type="text" required minlength="1" maxlength="64"
+                 pattern="[A-Za-z0-9._\-]+" placeholder="vm-demo-01" />
+          <div class="hint">Letters, digits, dot, underscore, hyphen.</div>
+        </div>
+      </div>
+
+      <div class="row two">
+        <div>
+          <label>Flavor <span class="req">*</span></label>
+          <select id="flavor" required disabled><option value="">Loading…</option></select>
+        </div>
+        <div>
+          <label>Image <span class="req">*</span></label>
+          <select id="image" required disabled><option value="">Loading…</option></select>
+        </div>
+      </div>
+
+      <div class="row two">
+        <div>
+          <label>Volume size (GB) <span class="req">*</span></label>
+          <input id="volumeSize" type="number" required min="10" max="2048" step="1" value="20" />
+        </div>
+        <div>
+          <label>Volume type</label>
+          <select id="volumeType" disabled><option value="">Loading…</option></select>
+          <div class="hint">Leave blank to use the project default.</div>
+        </div>
+      </div>
+
+      <div class="row two">
+        <div>
+          <label>Network <span class="req">*</span></label>
+          <select id="network" required disabled><option value="">Loading…</option></select>
+        </div>
+        <div>
+          <label>Subnet</label>
+          <select id="subnet" disabled><option value="">Pick a network first</option></select>
+          <div class="hint">Pick an IPv4 subnet to force IPv4-only (pre-creates a port).</div>
+        </div>
+      </div>
+
+      <div class="row">
+        <div>
+          <label>Root password</label>
+          <input id="adminPass" type="text" minlength="8" maxlength="64"
+                 placeholder="e.g. P@ssw0rd@2026" />
+          <div class="hint">
+            Injected via cloud-init <code>user_data</code>. Leave blank to skip.
+            Requires cloud-init in the image and a network that allows SSH.
+          </div>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button id="createBtn" type="submit">Create VM</button>
+      </div>
+      <div id="createStatus" class="status"></div>
+
+      <details id="createDetails" style="display:none">
+        <summary>Request / response</summary>
+        <pre id="createDump"></pre>
+      </details>
+    </form>
+  </section>
+</div>
+
+<script>
+"use strict";
+
+const PROXY_URL = "/api/proxy";
+
+const S = {
+  token: null,
+  catalog: [],
+  projectId: null,
+  flavors: [],
+  images: [],
+  volumeTypes: [],
+  networks: [],
+  subnets: [],
+};
+
+const $ = (id) => document.getElementById(id);
+
+// ─── credential persistence (localStorage) ────────────────────────────────
+const LS_KEY = "cloudpe_vm_creds_v1";
+function saveCreds() {
+  localStorage.setItem(LS_KEY, JSON.stringify({
+    serverUrl: $("serverUrl").value.trim(),
+    appCredId: $("appCredId").value.trim(),
+    appCredSecret: $("appCredSecret").value,
+  }));
+}
+function loadCreds() {
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    if (!raw) return;
+    const c = JSON.parse(raw);
+    if (c.serverUrl) $("serverUrl").value = c.serverUrl;
+    if (c.appCredId) $("appCredId").value = c.appCredId;
+    if (c.appCredSecret) $("appCredSecret").value = c.appCredSecret;
+    $("rememberMe").checked = true;
+  } catch { /* ignore */ }
+}
+function clearCreds() { localStorage.removeItem(LS_KEY); }
+
+loadCreds();
+
+// ─── helpers ───────────────────────────────────────────────────────────────
+function showStatus(el, kind, text) {
+  el.className = `status show ${kind}`;
+  el.textContent = text;
+}
+function clearStatus(el) { el.className = "status"; el.textContent = ""; }
+
+function endpointUrl(type) {
+  const entry = (S.catalog || []).find(c => c.type === type);
+  if (!entry || !entry.endpoints || !entry.endpoints.length) return null;
+  const pub = entry.endpoints.find(e => e.interface === "public") || entry.endpoints[entry.endpoints.length - 1];
+  return pub.url;
+}
+
+async function api(method, url, { body, headers } = {}) {
+  const envHeaders = {
+    ...(S.token ? { "X-Auth-Token": S.token } : {}),
+    ...(headers || {}),
+  };
+  const proxyRes = await fetch(PROXY_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ method, url, headers: envHeaders, body }),
+  });
+  if (!proxyRes.ok) {
+    const txt = await proxyRes.text();
+    throw new Error(`Proxy error ${proxyRes.status}: ${txt}`);
+  }
+  const wrapped = await proxyRes.json();
+  let data = null;
+  try { data = wrapped.body ? JSON.parse(wrapped.body) : null; } catch { data = wrapped.body; }
+  if (wrapped.status < 200 || wrapped.status >= 300) {
+    const msg = (data && data.error && (data.error.message || data.error.title)) || `HTTP ${wrapped.status}`;
+    const err = new Error(`${wrapped.status} ${msg}`);
+    err.status = wrapped.status;
+    err.data = data;
+    throw err;
+  }
+  return { status: wrapped.status, headers: wrapped.headers || {}, data };
+}
+
+// ─── Step 1: Authenticate ──────────────────────────────────────────────────
+$("authBtn").addEventListener("click", async () => {
+  const serverUrl = $("serverUrl").value.trim().replace(/\/+$/, "");
+  const id = $("appCredId").value.trim();
+  const secret = $("appCredSecret").value;
+  if (!serverUrl || !id || !secret) {
+    showStatus($("authStatus"), "err", "All authentication fields are required.");
+    return;
+  }
+  $("authBtn").disabled = true;
+  showStatus($("authStatus"), "info", "Authenticating…");
+  try {
+    const { headers, data } = await api("POST", `${serverUrl}/v3/auth/tokens`, {
+      body: {
+        auth: {
+          identity: {
+            methods: ["application_credential"],
+            application_credential: { id, secret },
+          },
+        },
+      },
+    });
+    S.token = headers["x-subject-token"];
+    if (!S.token) throw new Error("No X-Subject-Token in response headers.");
+
+    if ($("rememberMe").checked) saveCreds();
+    else clearCreds();
+    S.catalog = data.token.catalog || [];
+    S.projectId = data.token.project && data.token.project.id;
+
+    $("authDump").textContent = JSON.stringify({
+      projectId: S.projectId,
+      computeUrl: endpointUrl("compute"),
+      imageUrl: endpointUrl("image"),
+      networkUrl: endpointUrl("network"),
+      volumeUrl: endpointUrl("volumev3") || endpointUrl("volumev2") || endpointUrl("volume"),
+    }, null, 2);
+    $("authDetails").style.display = "";
+    $("authBadge").textContent = "signed in";
+    $("authBadge").classList.add("ok");
+    $("signOutBtn").style.display = "";
+    showStatus($("authStatus"), "ok", "Authenticated. Loading resources…");
+
+    $("step2").classList.remove("disabled");
+    await loadAllResources();
+    showStatus($("authStatus"), "ok", "Authenticated and resources loaded.");
+    $("step1").classList.add("collapsible", "collapsed");
+  } catch (e) {
+    showStatus($("authStatus"), "err", `Authentication failed: ${e.message}`);
+  } finally {
+    $("authBtn").disabled = false;
+  }
+});
+
+$("signOutBtn").addEventListener("click", () => {
+  if (S.token) {
+    fetch("/api/sign-out", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ session: S.token }),
+    }).catch(() => { /* ignore */ });
+  }
+  S.token = null; S.catalog = []; S.projectId = null;
+  clearCreds();
+  $("appCredSecret").value = "";
+  $("rememberMe").checked = false;
+  $("authBadge").textContent = "not signed in";
+  $("authBadge").classList.remove("ok");
+  $("signOutBtn").style.display = "none";
+  $("authDetails").style.display = "none";
+  clearStatus($("authStatus"));
+  $("step2").classList.add("disabled");
+  $("step1").classList.remove("collapsible", "collapsed");
+});
+
+// Click the Step 1 header to expand/collapse once authenticated.
+$("step1").querySelector("h2").addEventListener("click", () => {
+  if ($("step1").classList.contains("collapsible")) {
+    $("step1").classList.toggle("collapsed");
+  }
+});
+
+$("rememberMe").addEventListener("change", () => {
+  if (!$("rememberMe").checked) clearCreds();
+  else if (S.token) saveCreds();
+});
+
+// ─── Step 2: Load resources ────────────────────────────────────────────────
+function fillSelect(sel, items, valueKey, labelFn, placeholder) {
+  sel.innerHTML = "";
+  const opt0 = document.createElement("option");
+  opt0.value = "";
+  opt0.textContent = placeholder;
+  sel.appendChild(opt0);
+  items.forEach(it => {
+    const o = document.createElement("option");
+    o.value = it[valueKey];
+    o.textContent = labelFn(it);
+    sel.appendChild(o);
+  });
+  sel.disabled = false;
+}
+
+async function loadAllResources() {
+  const computeUrl = endpointUrl("compute");
+  const imageUrl = endpointUrl("image");
+  const networkUrl = endpointUrl("network");
+  const volumeUrl = endpointUrl("volumev3") || endpointUrl("volumev2") || endpointUrl("volume");
+
+  const tasks = [];
+
+  tasks.push(api("GET", `${computeUrl}/flavors/detail`).then(({ data }) => {
+    S.flavors = data.flavors || [];
+    fillSelect($("flavor"), S.flavors, "id",
+      f => `${f.name} — ${f.vcpus} vCPU / ${f.ram} MB RAM / ${f.disk} GB`,
+      "Select flavor");
+  }));
+
+  tasks.push(api("GET", `${imageUrl}/v2/images?status=active&limit=200`).then(({ data }) => {
+    S.images = data.images || [];
+    fillSelect($("image"), S.images, "id",
+      i => `${i.name}${i.os_distro ? " (" + i.os_distro + ")" : ""}`,
+      "Select image");
+  }));
+
+  tasks.push(api("GET", `${networkUrl}/v2.0/networks`).then(({ data }) => {
+    S.networks = (data.networks || []).filter(n => n.status === "ACTIVE");
+    fillSelect($("network"), S.networks, "id",
+      n => `${n.name}${n["router:external"] ? " (external)" : ""}`,
+      "Select network");
+  }));
+
+  if (volumeUrl) {
+    tasks.push(api("GET", `${volumeUrl}/types`).then(({ data }) => {
+      S.volumeTypes = data.volume_types || [];
+      fillSelect($("volumeType"), S.volumeTypes, "name", v => v.name, "(default)");
+    }).catch(() => { /* volume types optional */ }));
+  }
+
+  await Promise.all(tasks);
+}
+
+// Image → adjust volume size minimum to image.min_disk
+$("image").addEventListener("change", () => {
+  const img = S.images.find(i => i.id === $("image").value);
+  const minDisk = (img && img.min_disk) || 10;
+  const vs = $("volumeSize");
+  vs.min = String(minDisk);
+  if (parseInt(vs.value, 10) < minDisk) vs.value = String(minDisk);
+});
+
+// Network → load subnets
+$("network").addEventListener("change", async () => {
+  const netId = $("network").value;
+  $("subnet").innerHTML = '<option value="">Loading…</option>';
+  $("subnet").disabled = true;
+  if (!netId) {
+    $("subnet").innerHTML = '<option value="">Pick a network first</option>';
+    return;
+  }
+  const networkUrl = endpointUrl("network");
+  try {
+    const { data } = await api("GET", `${networkUrl}/v2.0/subnets?network_id=${encodeURIComponent(netId)}`);
+    S.subnets = data.subnets || [];
+    fillSelect($("subnet"), S.subnets, "id",
+      s => `${s.name || s.id} — IPv${s.ip_version} ${s.cidr}`,
+      "Any (network default)");
+  } catch (e) {
+    $("subnet").innerHTML = `<option value="">Failed: ${e.message}</option>`;
+  }
+});
+
+// ─── Step 2: Create VM ─────────────────────────────────────────────────────
+$("vmForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  if (!S.token) {
+    showStatus($("createStatus"), "err", "Authenticate first.");
+    return;
+  }
+  if (!ev.target.checkValidity()) {
+    ev.target.reportValidity();
+    return;
+  }
+
+  const name = $("name").value.trim();
+  const flavorId = $("flavor").value;
+  const imageId = $("image").value;
+  const volumeSize = parseInt($("volumeSize").value, 10);
+  const volumeType = $("volumeType").value;
+  const networkId = $("network").value;
+  const subnetId = $("subnet").value;
+  const adminPass = $("adminPass").value;
+
+  const computeUrl = endpointUrl("compute");
+  const networkUrl = endpointUrl("network");
+  const volumeUrl = endpointUrl("volumev3") || endpointUrl("volumev2") || endpointUrl("volume");
+
+  const image = S.images.find(i => i.id === imageId);
+  const imageLabel = (image && image.name ? image.name : imageId)
+    .toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
+  const volumeName = `${name}-${imageLabel}-volume`;
+
+  const log = [];
+  let createdPortId = null;
+  let createdVolumeId = null;
+
+  $("createBtn").disabled = true;
+  showStatus($("createStatus"), "info", "Creating VM…");
+
+  try {
+    // 1. Port (if subnet selected, for IPv4-only)
+    let networksBlock;
+    if (subnetId) {
+      showStatus($("createStatus"), "info", "Creating port on selected subnet…");
+      const portBody = {
+        port: {
+          network_id: networkId,
+          fixed_ips: [{ subnet_id: subnetId }],
+          admin_state_up: true,
+        },
+      };
+      log.push({ step: "createPort", url: `${networkUrl}/v2.0/ports`, body: portBody });
+      const { data: portData } = await api("POST", `${networkUrl}/v2.0/ports`, { body: portBody });
+      log.push({ step: "createPort.response", data: portData });
+      createdPortId = portData.port.id;
+      networksBlock = [{ port: createdPortId }];
+    } else {
+      networksBlock = [{ uuid: networkId }];
+    }
+
+    // 2. Pre-create volume from image so we can set its name
+    if (!volumeUrl) throw new Error("No volume service endpoint in catalog; cannot pre-create volume.");
+    showStatus($("createStatus"), "info", `Creating volume "${volumeName}"…`);
+    const volBody = {
+      volume: {
+        name: volumeName,
+        size: volumeSize,
+        imageRef: imageId,
+        ...(volumeType ? { volume_type: volumeType } : {}),
+      },
+    };
+    log.push({ step: "createVolume", url: `${volumeUrl}/volumes`, body: volBody });
+    const { data: volData } = await api("POST", `${volumeUrl}/volumes`, { body: volBody });
+    log.push({ step: "createVolume.response", data: volData });
+    createdVolumeId = volData.volume.id;
+
+    // 3. Poll until volume is "available"
+    showStatus($("createStatus"), "info", "Waiting for volume to be available…");
+    const deadline = Date.now() + 5 * 60_000;
+    let lastStatus = "";
+    while (Date.now() < deadline) {
+      const { data: v } = await api("GET", `${volumeUrl}/volumes/${createdVolumeId}`);
+      lastStatus = v.volume.status;
+      if (lastStatus === "available") break;
+      if (lastStatus === "error") throw new Error(`Volume entered error state: ${v.volume.fault && v.volume.fault.message || "(no detail)"}`);
+      await new Promise(r => setTimeout(r, 3000));
+    }
+    if (lastStatus !== "available") throw new Error(`Volume not available after timeout (last status: ${lastStatus})`);
+    log.push({ step: "volumeReady", status: lastStatus });
+
+    // 4. Build user_data (cloud-init root password)
+    let userData = null;
+    if (adminPass) {
+      const cloudCfg = `#cloud-config
+chpasswd:
+  list: |
+    root:${adminPass}
+  expire: false
+ssh_pwauth: true
+`;
+      userData = btoa(cloudCfg);
+    }
+
+    // 5. Boot server from the pre-created volume
+    const bdm = {
+      boot_index: "0",
+      uuid: createdVolumeId,
+      source_type: "volume",
+      destination_type: "volume",
+      delete_on_termination: true,
+    };
+    const serverBody = {
+      server: {
+        name,
+        flavorRef: flavorId,
+        networks: networksBlock,
+        block_device_mapping_v2: [bdm],
+        ...(userData ? { user_data: userData } : {}),
+      },
+    };
+    log.push({ step: "createServer", url: `${computeUrl}/servers`, body: serverBody });
+    showStatus($("createStatus"), "info", "Creating server…");
+    const { data: srv } = await api("POST", `${computeUrl}/servers`, {
+      body: serverBody,
+      headers: { "X-OpenStack-Nova-API-Version": "2.67" },
+    });
+    log.push({ step: "createServer.response", data: srv });
+
+    $("createDump").textContent = JSON.stringify(log, null, 2);
+    $("createDetails").style.display = "";
+    showStatus($("createStatus"), "ok",
+      `VM created.\n  server id: ${srv.server && srv.server.id}\n  volume:    ${volumeName} (${createdVolumeId})`
+      + (adminPass ? `\n  root pw:   set via cloud-init (applies on first boot)` : ""));
+  } catch (e) {
+    log.push({ step: "error", message: e.message, data: e.data });
+
+    // Auto-cleanup orphans
+    if (createdVolumeId && volumeUrl) {
+      try {
+        await api("DELETE", `${volumeUrl}/volumes/${createdVolumeId}`);
+        log.push({ step: "cleanup.volume", deletedId: createdVolumeId });
+      } catch (err) { log.push({ step: "cleanup.volume.failed", error: err.message }); }
+    }
+    if (createdPortId) {
+      try {
+        await api("DELETE", `${networkUrl}/v2.0/ports/${createdPortId}`);
+        log.push({ step: "cleanup.port", deletedId: createdPortId });
+      } catch (err) { log.push({ step: "cleanup.port.failed", error: err.message }); }
+    }
+
+    $("createDump").textContent = JSON.stringify(log, null, 2);
+    $("createDetails").style.display = "";
+    showStatus($("createStatus"), "err", `Failed: ${e.message}\n(Cleanup of orphaned port/volume attempted — see request log.)`);
+  } finally {
+    $("createBtn").disabled = false;
+  }
+});
+</script>
+</body>
+</html>

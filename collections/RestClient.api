@@ -1,0 +1,433 @@
+### CloudPe / OpenStack API - REST Client requests
+### Install VSCode "REST Client" extension (humao.rest-client)
+###
+### Values are read from .env in this folder via {{$dotenv VAR}}.
+###
+### -------------------- sample .env (copy to ./.env) --------------------
+### # --- Step 1: fill these before running authenticate ---
+### HOSTNAME=cmp.dashboard.controlcloud.app
+### ACCESS_URL=/openstack/14
+### CREDENTIAL_ID=your_credential_id
+### CREDENTIAL_SECRET=your_credential_secret
+###
+### # --- Step 2: fill after listFlavors / listImages / listNetworks / listVolumeTypes ---
+### FLAVOR_ID=57d13e51-9c7d-49c1-9914-8febb9aadbfb
+### IMAGE_ID=d68b3593-7cbf-44b0-a2c4-e019e760395c
+### NETWORK_ID=6c4c7495-7596-40eb-8733-eee93cfaf62c
+### VOLUME_TYPE=Eco NVMe
+###
+### # --- Fill after listSubnets ---
+### IPV4_SUBNET_ID=
+###
+### # --- Fill after createServer ---
+### SERVER_ID=
+### ----------------------------------------------------------------------
+###
+### Execution order:
+###   1. Set HOSTNAME, ACCESS_URL, CREDENTIAL_ID, CREDENTIAL_SECRET in .env
+###   2. Run "authenticate" -> token + catalog URLs are auto-bound below
+###      via REST Client request variables (no need to copy into .env)
+###   3. Run listProjects / listFlavors / listNetworks / listImages /
+###      listServers / listServersDetail
+###   4. Copy chosen FLAVOR_ID, IMAGE_ID, NETWORK_ID into .env
+###   5. Run createServer -> copy new server id into .env as SERVER_ID
+###   6. Run changePassword, then deleteServer
+###
+### NOTE: request variables (authenticate.response.*) only resolve after
+### the authenticate request has been executed in the current VSCode session.
+
+@hostname = {{$dotenv HOSTNAME}}
+@accessUrl = {{$dotenv ACCESS_URL}}
+@baseUrl = https://{{hostname}}{{accessUrl}}
+@identityUrl = {{baseUrl}}/v3
+
+@credentialId = {{$dotenv CREDENTIAL_ID}}
+@credentialSecret = {{$dotenv CREDENTIAL_SECRET}}
+
+@flavorId = {{$dotenv FLAVOR_ID}}
+@imageId = {{$dotenv IMAGE_ID}}
+@networkId = {{$dotenv NETWORK_ID}}
+@volumeType = {{$dotenv VOLUME_TYPE}}
+
+@ipv4SubnetId = {{$dotenv IPV4_SUBNET_ID}}
+
+###############################################################################
+# STEP 2 - AUTHENTICATE
+###############################################################################
+
+### authenticate - Application Credentials
+# Ref: https://docs.openstack.org/api-ref/identity/v3/#password-authentication-with-unscoped-authorization
+# @name authenticate
+# Token + service catalog URLs from this response are auto-bound to
+# {{token}}, {{projectId}}, {{computeUrl}}, {{networkUrl}}, {{imageUrl}}
+# via REST Client request variables declared at the top of this file.
+POST {{identityUrl}}/auth/tokens
+Content-Type: application/json
+Accept: application/json
+
+{
+  "auth": {
+    "identity": {
+      "methods": ["application_credential"],
+      "application_credential": {
+        "id": "{{credentialId}}",
+        "secret": "{{credentialSecret}}"
+      }
+    }
+  }
+}
+
+# Auto-bound from the "authenticate" response (run it first)
+@token = {{authenticate.response.headers.X-Subject-Token}}
+@projectId = {{authenticate.response.body.$.token.project.id}}
+@computeUrl = {{authenticate.response.body.$.token.catalog[?(@.type=='compute')].endpoints[?(@.interface=='public')].url}}
+@networkUrl = {{authenticate.response.body.$.token.catalog[?(@.type=='network')].endpoints[?(@.interface=='public')].url}}
+@imageUrl = {{authenticate.response.body.$.token.catalog[?(@.type=='image')].endpoints[?(@.interface=='public')].url}}
+@volumeUrl = {{authenticate.response.body.$.token.catalog[?(@.type=='volumev3')].endpoints[?(@.interface=='public')].url}}
+
+###############################################################################
+# STEP 3 - LIST RESOURCES
+###############################################################################
+
+### listProjects - projects accessible to the authenticated user
+# Ref: https://docs.openstack.org/api-ref/identity/v3/#list-projects
+GET {{identityUrl}}/auth/projects
+X-Auth-Token: {{token}}
+Accept: application/json
+
+
+### listFlavors - detailed flavor list (Nova)
+# Ref: https://docs.openstack.org/api-ref/compute/#list-flavors-with-details
+GET {{computeUrl}}/flavors/detail
+X-Auth-Token: {{token}}
+Accept: application/json
+
+
+### listImages - active images (Glance v2)
+# Ref: https://docs.openstack.org/api-ref/image/v2/#list-images
+GET {{imageUrl}}/v2/images?status=active&limit=100
+X-Auth-Token: {{token}}
+Accept: application/json
+
+
+### listNetworks - networks (Neutron)
+# Ref: https://docs.openstack.org/api-ref/network/v2/#list-networks
+GET {{networkUrl}}/v2.0/networks
+X-Auth-Token: {{token}}
+Accept: application/json
+
+
+### listVolumeTypes - available Cinder volume types
+# Ref: https://docs.openstack.org/api-ref/block-storage/v3/#list-all-volume-types
+# Pick a volume_type.name that has project quota and put it into VOLUME_TYPE in .env.
+# The ERROR "VolumeSizeExceedsAvailableQuota ... quota is 0G" means the default
+# volume type has 0 GB quota for this project - specify one that does.
+GET {{volumeUrl}}/types
+X-Auth-Token: {{token}}
+Accept: application/json
+
+
+### showAbsoluteLimits - project quotas (volume service, aggregate)
+# Ref: https://docs.openstack.org/api-ref/block-storage/v3/#show-absolute-limits-for-project
+# Check totalGigabytesUsed / maxTotalVolumeGigabytes to confirm available quota.
+GET {{volumeUrl}}/limits
+X-Auth-Token: {{token}}
+Accept: application/json
+
+
+### showQuotaSetsUsage - PER volume-type quotas (gigabytes_<type>)
+# Ref: https://docs.openstack.org/api-ref/block-storage/v3/#show-quota-usage-for-a-project
+# Response keys like "gigabytes_default", "gigabytes_<type>" tell you exactly
+# which volume types have quota > 0. Pick one of those for VOLUME_TYPE in .env.
+GET {{volumeUrl}}/os-quota-sets/{{projectId}}?usage=true
+X-Auth-Token: {{token}}
+Accept: application/json
+
+
+### listServers - summary (Nova)
+# Ref: https://docs.openstack.org/api-ref/compute/#list-servers
+GET {{computeUrl}}/servers
+X-Auth-Token: {{token}}
+Accept: application/json
+
+
+### listServersDetail - detailed (Nova)
+# Ref: https://docs.openstack.org/api-ref/compute/#list-servers-detailed
+GET {{computeUrl}}/servers/detail
+X-Auth-Token: {{token}}
+Accept: application/json
+
+### listSubnets - subnets on the chosen network
+# Ref: https://docs.openstack.org/api-ref/network/v2/#list-subnets
+# Pick the subnet where "ip_version": 4 and copy its id to IPV4_SUBNET_ID in .env.
+GET {{networkUrl}}/v2.0/subnets?network_id={{networkId}}
+X-Auth-Token: {{token}}
+Accept: application/json
+
+
+###############################################################################
+# STEP 3 - CREATE PORT (IPv4 only)
+###############################################################################
+
+### createPortIPv4 - Neutron port bound to the IPv4 subnet only
+# Ref: https://docs.openstack.org/api-ref/network/v2/#create-port
+# @name createPortIPv4
+# By restricting fixed_ips to the IPv4 subnet only, the port will NOT receive
+# a SLAAC IPv6 address even if the network has an IPv6 subnet.
+POST {{networkUrl}}/v2.0/ports
+X-Auth-Token: {{token}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "port": {
+    "network_id": "{{networkId}}",
+    "fixed_ips": [
+      { "subnet_id": "{{ipv4SubnetId}}" }
+    ],
+    "admin_state_up": true
+  }
+}
+
+@portId = {{createPortIPv4.response.body.port.id}}
+@serverId = {{serverIPv4.response.body.server.id}}
+
+###############################################################################
+# STEP 4 - CREATE SERVER USING THE IPv4-ONLY PORT
+###############################################################################
+
+### createServerIPv4Only - boot VM attached to {{portId}} (no IPv6)
+# Ref: https://docs.openstack.org/api-ref/compute/#create-server
+# @name serverIPv4
+# Using "port" instead of "uuid" makes Nova attach this exact port - so the
+# VM only gets the IPv4 fixed_ip we requested above.
+POST {{computeUrl}}/servers
+X-Auth-Token: {{token}}
+Content-Type: application/json
+Accept: application/json
+X-OpenStack-Nova-API-Version: 2.67
+
+{
+  "server": {
+    "name": "test-vm-ipv4-01",
+    "flavorRef": "{{flavorId}}",
+    "networks": [
+      { "port": "{{portId}}" }
+    ],
+    "block_device_mapping_v2": [
+      {
+        "boot_index": 0,
+        "uuid": "{{imageId}}",
+        "source_type": "image",
+        "destination_type": "volume",
+        "volume_size": "30",
+        "volume_type": "{{volumeType}}",
+        "delete_on_termination": true,
+        "tag": "disk1"
+      }
+    ],
+    "user_data": "I2Nsb3VkLWNvbmZpZwpjaHBhc3N3ZDoKICBsaXN0OiB8CiAgICByb290OlBAc3N3MHJkQDIwMjYKICBleHBpcmU6IGZhbHNlCnNzaF9wd2F1dGg6IHRydWUK",
+    "security_groups": [
+      { "name": "default" }
+    ]
+  }
+}
+
+
+###############################################################################
+# STEP 5 - CLEANUP (run after deleteServer)
+###############################################################################
+
+### deletePort - delete the manually-created port
+# Ref: https://docs.openstack.org/api-ref/network/v2/#delete-port
+# Ports we create ourselves are NOT auto-deleted when the server is destroyed.
+# Run this AFTER the VM is deleted, otherwise Neutron returns "port in use".
+DELETE {{networkUrl}}/v2.0/ports/{{portId}}
+X-Auth-Token: {{token}}
+
+###############################################################################
+# STEP 5 - CREATE SERVER  (after FLAVOR_ID / IMAGE_ID / NETWORK_ID are in .env)
+###############################################################################
+
+### createServer - create a new VM (volume-backed)
+# Ref: https://docs.openstack.org/api-ref/compute/#create-server
+# @name server
+# Microversion 2.67 enables volume_type in block_device_mapping_v2.
+# Flavors with zero disk require volume-backed boot: use block_device_mapping_v2
+# with source_type=image, destination_type=volume, boot_index=0.
+# Adjust volume_size (GB) and volume_type ("" for default) as needed.
+#
+# PASSWORD NOTE: CloudPe / Virtuozzo-HCI does NOT honor "adminPass" at boot
+# for boot-from-volume instances (no config-drive file injection). We inject
+# the root password via cloud-init "user_data" (base64 cloud-config below).
+# Alternatively, after the VM is ACTIVE, call the "changePassword" request
+# which uses qemu-guest-agent (this is what the WHMCS module does).
+# After running: copy response.server.id -> SERVER_ID in .env
+POST {{computeUrl}}/servers
+X-Auth-Token: {{token}}
+Content-Type: application/json
+Accept: application/json
+X-OpenStack-Nova-API-Version: 2.67
+
+{
+  "server": {
+    "name": "test-vm-01",
+    "flavorRef": "{{flavorId}}",
+    "networks": [
+      { "uuid": "{{networkId}}" }
+    ],
+    "block_device_mapping_v2": [
+      {
+        "boot_index": 0,
+        "uuid": "{{imageId}}",
+        "source_type": "image",
+        "destination_type": "volume",
+        "volume_size": "30",
+        "volume_type": "{{volumeType}}",
+        "delete_on_termination": true,
+        "tag": "disk1"
+      }
+    ],
+    "user_data": "I2Nsb3VkLWNvbmZpZwpjaHBhc3N3ZDoKICBsaXN0OiB8CiAgICByb290OlBAc3N3MHJkQDIwMjYKICBleHBpcmU6IGZhbHNlCnNzaF9wd2F1dGg6IHRydWUK",
+    "security_groups": [
+      { "name": "default" }
+    ]
+  }
+}
+
+@serverId = {{server.response.body.server.id}}
+
+### user_data below is base64 of this cloud-config (plaintext):
+###   #cloud-config
+###   chpasswd:
+###     list: |
+###       root:P@ssw0rd@2026
+###     expire: false
+###   ssh_pwauth: true
+### Regenerate with:
+###   printf '#cloud-config\nchpasswd:\n  list: |\n    root:P@ssw0rd@2026\n  expire: false\nssh_pwauth: true\n' | base64 -w0
+
+###
+
+### ─────────────────────────────────────────────────────────────────────────
+### 5a. Pre-create a bootable volume from an image (Cinder)
+### POST {volumeUrl}/volumes
+### `name` is what shows up in CMP / `cinder list`. Use the convention
+### "<vm_name>-<image>-volume". Returns 202 with volume.id; wait until
+### status=available before booting from it.
+### ─────────────────────────────────────────────────────────────────────────
+# @name createBootVolume
+POST {{volumeUrl}}/volumes
+X-Auth-Token: {{token}}
+Content-Type: application/json
+
+{
+  "volume": {
+    "name": "vm-demo-01-ubuntu2204-volume",
+    "size": 30,
+    "volume_type": "{{volumeType}}",
+    "imageRef": "{{imageId}}"
+  }
+}
+
+@bootVolumeId = {{createBootVolume.response.body.$.volume.id}}
+
+###
+
+## createServer - Attach created BootVolume
+# @name server
+POST {{computeUrl}}/servers
+X-Auth-Token: {{token}}
+Content-Type: application/json
+Accept: application/json
+X-OpenStack-Nova-API-Version: 2.67
+
+{
+  "server": {
+    "name": "test-vm-01",
+    "flavorRef": "{{flavorId}}",
+    "networks": [
+      { "uuid": "{{networkId}}" }
+    ],
+    "block_device_mapping_v2": [
+      {
+        "boot_index": 0,
+        "uuid": "{{bootVolumeId}}",
+        "source_type": "volume",
+        "destination_type": "volume",
+        "delete_on_termination": true,
+        "tag": "disk1"
+      }
+    ],
+    "user_data": "I2Nsb3VkLWNvbmZpZwpjaHBhc3N3ZDoKICBsaXN0OiB8CiAgICByb290OlBAc3N3MHJkQDIwMjYKICBleHBpcmU6IGZhbHNlCnNzaF9wd2F1dGg6IHRydWUK",
+    "security_groups": [
+      { "name": "default" }
+    ]
+  }
+}
+
+###############################################################################
+# STEP 6 - SERVER ACTIONS  (after SERVER_ID is in .env)
+###############################################################################
+
+### getServer - fetch details of a single server
+# Ref: https://docs.openstack.org/api-ref/compute/#show-server-details
+# @name getServer
+GET {{computeUrl}}/servers/{{serverId}}
+X-Auth-Token: {{token}}
+Accept: application/json
+
+@bootVolume = {{getServer.response.body.server.os-extended-volumes:volumes_attached[0].id}}
+
+### ─────────────────────────────────────────────────────────────────────────
+### 5c. Rename the auto-created boot volume (Cinder)
+### PUT {volumeUrl}/volumes/{volume_id}
+### Run AFTER createServer + the server reaching ACTIVE. Find the volume
+### id from `server.os-extended-volumes:volumes_attached[0].id` (visible
+### in `GET {computeUrl}/servers/{id}`).
+### ─────────────────────────────────────────────────────────────────────────
+# @name renameBootVolume
+PUT {{volumeUrl}}/volumes/{{bootVolume}}
+X-Auth-Token: {{token}}
+Content-Type: application/json
+
+{
+  "volume": {
+    "name": "vm-demo-02-ubuntu2204-volume"
+  }
+}
+
+### rebootServer - reboot the VM (graceful soft reboot)
+# Ref: https://docs.openstack.org/api-ref/compute/#reboot-server
+POST {{computeUrl}}/servers/{{serverId}}/action
+X-Auth-Token: {{token}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "reboot": {
+    "type": "soft"
+  }
+}
+
+
+### changePassword - reset admin password
+# Ref: https://docs.openstack.org/api-ref/compute/#change-administrative-password-changepassword-action
+# Password: min 12 chars with upper, lower, digit, and special char
+POST {{computeUrl}}/servers/{{serverId}}/action
+X-Auth-Token: {{token}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "changePassword": {
+    "adminPass": "NewP@ssw0rd@2026"
+  }
+}
+
+
+### deleteServer - delete the VM
+# Ref: https://docs.openstack.org/api-ref/compute/#delete-server
+DELETE {{computeUrl}}/servers/{{serverId}}
+X-Auth-Token: {{token}}
+Accept: application/json

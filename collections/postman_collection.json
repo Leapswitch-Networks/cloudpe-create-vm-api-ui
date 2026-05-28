@@ -1,0 +1,991 @@
+{
+  "info": {
+    "name": "OpenStack \u2014 Create VM",
+    "description": "OpenStack API workflow (mirrors collections/RestClient.api).\n\n**Setup**\n1. Open the collection \u2192 **Variables** tab.\n2. Fill the **Current value** column for these three only:\n   - `serverUrl` \u2014 Keystone base, e.g. `https://<host>/openstack/<id>` (no trailing slash, no `/v3`).\n   - `appCredId`\n   - `appCredSecret`\n3. Run **1. Authenticate** \u2014 `authToken`, `projectId`, `computeUrl`, `networkUrl`, `imageUrl`, `volumeUrl` are auto-filled from the response by the test script.\n4. All other variables (`flavorId`, `imageId`, `networkId`, `volumeType`, `ipv4SubnetId`, `vmName`, `adminPass`, \u2026) stay empty by design \u2014 fill them as needed for each scenario.\n5. Variables ending in IDs created mid-flow (`portId`, `bootVolumeId`, `serverId`, `bootVolume`) are auto-bound from their creating request's response.\n\n**Note:** Postman's `pm.collectionVariables.set` updates the **Current value** column only, not Initial value.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_postman_id": "openstack-create-vm"
+  },
+  "variable": [
+    {
+      "key": "serverUrl",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "appCredId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "appCredSecret",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "authToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "projectId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "computeUrl",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "networkUrl",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "imageUrl",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "volumeUrl",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "flavorId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "imageId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "networkId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "volumeType",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "ipv4SubnetId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "adminPass",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "portId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "bootVolumeId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "serverId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "bootVolume",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "authenticate (application credential)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('2xx', function () { pm.expect(pm.response.code).to.be.within(200, 299); });",
+              "",
+              "var subjectToken = pm.response.headers.get('X-Subject-Token');",
+              "if (subjectToken) pm.collectionVariables.set('authToken', subjectToken);",
+              "",
+              "var body = pm.response.json();",
+              "var token = body && body.token;",
+              "if (token && token.project && token.project.id) {",
+              "    pm.collectionVariables.set('projectId', token.project.id);",
+              "}",
+              "",
+              "function pickPublic(catalog, type) {",
+              "    var entry = (catalog || []).find(function (c) { return c.type === type; });",
+              "    if (!entry || !entry.endpoints || !entry.endpoints.length) return '';",
+              "    var pub = entry.endpoints.find(function (e) { return e.interface === 'public'; });",
+              "    return (pub || entry.endpoints[entry.endpoints.length - 1]).url || '';",
+              "}",
+              "var catalog = (token && token.catalog) || [];",
+              "pm.collectionVariables.set('computeUrl', pickPublic(catalog, 'compute'));",
+              "pm.collectionVariables.set('imageUrl',   pickPublic(catalog, 'image'));",
+              "pm.collectionVariables.set('networkUrl', pickPublic(catalog, 'network'));",
+              "var vol = pickPublic(catalog, 'volumev3') || pickPublic(catalog, 'volumev2') || pickPublic(catalog, 'volume');",
+              "pm.collectionVariables.set('volumeUrl', vol);",
+              "",
+              "console.log('authToken  =', pm.collectionVariables.get('authToken') ? '(set)' : '(empty)');",
+              "console.log('projectId  =', pm.collectionVariables.get('projectId'));",
+              "console.log('computeUrl =', pm.collectionVariables.get('computeUrl'));",
+              "console.log('imageUrl   =', pm.collectionVariables.get('imageUrl'));",
+              "console.log('networkUrl =', pm.collectionVariables.get('networkUrl'));",
+              "console.log('volumeUrl  =', pm.collectionVariables.get('volumeUrl'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"auth\": {\n    \"identity\": {\n      \"methods\": [\"application_credential\"],\n      \"application_credential\": {\n        \"id\": \"{{appCredId}}\",\n        \"secret\": \"{{appCredSecret}}\"\n      }\n    }\n  }\n}"
+        },
+        "url": {
+          "raw": "{{serverUrl}}/v3/auth/tokens",
+          "host": [
+            "{{serverUrl}}"
+          ],
+          "path": [
+            "v3",
+            "auth",
+            "tokens"
+          ]
+        },
+        "description": "Ref: https://docs.openstack.org/api-ref/identity/v3/#password-authentication-with-unscoped-authorization\n\nIssues a Keystone token. The test script captures `X-Subject-Token` into `authToken` and copies public service endpoints out of the catalog into `computeUrl` / `imageUrl` / `networkUrl` / `volumeUrl`, plus `projectId`."
+      }
+    },
+    {
+      "name": "listProjects",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-Auth-Token",
+            "value": "{{authToken}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{serverUrl}}/v3/auth/projects",
+          "host": [
+            "{{serverUrl}}"
+          ],
+          "path": [
+            "v3",
+            "auth",
+            "projects"
+          ]
+        },
+        "description": "Ref: https://docs.openstack.org/api-ref/identity/v3/#list-projects"
+      }
+    },
+    {
+      "name": "listFlavors",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-Auth-Token",
+            "value": "{{authToken}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{computeUrl}}/flavors/detail",
+          "host": [
+            "{{computeUrl}}"
+          ],
+          "path": [
+            "flavors",
+            "detail"
+          ]
+        },
+        "description": "Ref: https://docs.openstack.org/api-ref/compute/#list-flavors-with-details"
+      }
+    },
+    {
+      "name": "listImages",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-Auth-Token",
+            "value": "{{authToken}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{imageUrl}}/v2/images?status=active&limit=100",
+          "host": [
+            "{{imageUrl}}"
+          ],
+          "path": [
+            "v2",
+            "images"
+          ],
+          "query": [
+            {
+              "key": "status",
+              "value": "active"
+            },
+            {
+              "key": "limit",
+              "value": "100"
+            }
+          ]
+        },
+        "description": "Ref: https://docs.openstack.org/api-ref/image/v2/#list-images"
+      }
+    },
+    {
+      "name": "listNetworks",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-Auth-Token",
+            "value": "{{authToken}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{networkUrl}}/v2.0/networks",
+          "host": [
+            "{{networkUrl}}"
+          ],
+          "path": [
+            "v2.0",
+            "networks"
+          ]
+        },
+        "description": "Ref: https://docs.openstack.org/api-ref/network/v2/#list-networks"
+      }
+    },
+    {
+      "name": "listVolumeTypes",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-Auth-Token",
+            "value": "{{authToken}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{volumeUrl}}/types",
+          "host": [
+            "{{volumeUrl}}"
+          ],
+          "path": [
+            "types"
+          ]
+        },
+        "description": "Ref: https://docs.openstack.org/api-ref/block-storage/v3/#list-all-volume-types\n\nPick a `volume_type.name` that has project quota and set `volumeType`. The error `VolumeSizeExceedsAvailableQuota ... quota is 0G` means the default volume type has 0 GB quota for this project \u2014 specify one that does."
+      }
+    },
+    {
+      "name": "showAbsoluteLimits",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-Auth-Token",
+            "value": "{{authToken}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{volumeUrl}}/limits",
+          "host": [
+            "{{volumeUrl}}"
+          ],
+          "path": [
+            "limits"
+          ]
+        },
+        "description": "Ref: https://docs.openstack.org/api-ref/block-storage/v3/#show-absolute-limits-for-project\n\nCheck `totalGigabytesUsed` / `maxTotalVolumeGigabytes` for available quota."
+      }
+    },
+    {
+      "name": "showQuotaSetsUsage",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-Auth-Token",
+            "value": "{{authToken}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{volumeUrl}}/os-quota-sets/{{projectId}}?usage=true",
+          "host": [
+            "{{volumeUrl}}"
+          ],
+          "path": [
+            "os-quota-sets",
+            "{{projectId}}"
+          ],
+          "query": [
+            {
+              "key": "usage",
+              "value": "true"
+            }
+          ]
+        },
+        "description": "Ref: https://docs.openstack.org/api-ref/block-storage/v3/#show-quota-usage-for-a-project\n\nKeys like `gigabytes_default`, `gigabytes_<type>` tell you which volume types have quota > 0."
+      }
+    },
+    {
+      "name": "listServers",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-Auth-Token",
+            "value": "{{authToken}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{computeUrl}}/servers",
+          "host": [
+            "{{computeUrl}}"
+          ],
+          "path": [
+            "servers"
+          ]
+        },
+        "description": "Ref: https://docs.openstack.org/api-ref/compute/#list-servers"
+      }
+    },
+    {
+      "name": "listServersDetail",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-Auth-Token",
+            "value": "{{authToken}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{computeUrl}}/servers/detail",
+          "host": [
+            "{{computeUrl}}"
+          ],
+          "path": [
+            "servers",
+            "detail"
+          ]
+        },
+        "description": "Ref: https://docs.openstack.org/api-ref/compute/#list-servers-detailed"
+      }
+    },
+    {
+      "name": "listSubnets (by networkId)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-Auth-Token",
+            "value": "{{authToken}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{networkUrl}}/v2.0/subnets?network_id={{networkId}}",
+          "host": [
+            "{{networkUrl}}"
+          ],
+          "path": [
+            "v2.0",
+            "subnets"
+          ],
+          "query": [
+            {
+              "key": "network_id",
+              "value": "{{networkId}}"
+            }
+          ]
+        },
+        "description": "Ref: https://docs.openstack.org/api-ref/network/v2/#list-subnets\n\nPick the subnet with `ip_version: 4` and put its id into `ipv4SubnetId`."
+      }
+    },
+    {
+      "name": "Scenario A: simplest",
+      "description": "Single API call. Nova creates the boot volume itself from `imageId`; the volume name is auto-generated.",
+      "item": [
+        {
+          "name": "createServer (simple)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "var body = pm.response.json();",
+                  "if (body && body.server && body.server.id) {",
+                  "    pm.collectionVariables.set('serverId', body.server.id);",
+                  "    console.log('serverId =', body.server.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Auth-Token",
+                "value": "{{authToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-OpenStack-Nova-API-Version",
+                "value": "2.67"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"server\": {\n    \"name\": \"test-vm-a-simplest\",\n    \"flavorRef\": \"{{flavorId}}\",\n    \"networks\": [\n      {\n        \"uuid\": \"{{networkId}}\"\n      }\n    ],\n    \"block_device_mapping_v2\": [\n      {\n        \"boot_index\": 0,\n        \"uuid\": \"{{imageId}}\",\n        \"source_type\": \"image\",\n        \"destination_type\": \"volume\",\n        \"volume_size\": 30,\n        \"volume_type\": \"{{volumeType}}\",\n        \"delete_on_termination\": true,\n        \"tag\": \"disk1\"\n      }\n    ],\n    \"security_groups\": [\n      {\n        \"name\": \"default\"\n      }\n    ]\n  }\n}"
+            },
+            "url": {
+              "raw": "{{computeUrl}}/servers",
+              "host": [
+                "{{computeUrl}}"
+              ],
+              "path": [
+                "servers"
+              ]
+            },
+            "description": "Ref: https://docs.openstack.org/api-ref/compute/#create-server\n\nMicroversion 2.67 enables `volume_type` in `block_device_mapping_v2`. Flavors with zero disk require volume-backed boot.\n\n**Password note:** use **changePassword** after the VM is ACTIVE to set the admin password."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Scenario B: IPv4-only via pre-created port",
+      "description": "Pre-create a Neutron port bound to a specific IPv4 subnet so Nova attaches that exact port and the VM never gets a SLAAC IPv6 address.\n\nOrder:\n1. createPortIPv4 \u2014 binds `portId`\n2. createServerIPv4Only \u2014 uses `{{portId}}` in the networks block",
+      "item": [
+        {
+          "name": "createPortIPv4 (binds portId)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "var body = pm.response.json();",
+                  "if (body && body.port && body.port.id) {",
+                  "    pm.collectionVariables.set('portId', body.port.id);",
+                  "    console.log('portId =', body.port.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Auth-Token",
+                "value": "{{authToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"port\": {\n    \"network_id\": \"{{networkId}}\",\n    \"fixed_ips\": [\n      { \"subnet_id\": \"{{ipv4SubnetId}}\" }\n    ],\n    \"admin_state_up\": true\n  }\n}"
+            },
+            "url": {
+              "raw": "{{networkUrl}}/v2.0/ports",
+              "host": [
+                "{{networkUrl}}"
+              ],
+              "path": [
+                "v2.0",
+                "ports"
+              ]
+            },
+            "description": "Ref: https://docs.openstack.org/api-ref/network/v2/#create-port\n\nRestricting `fixed_ips` to the IPv4 subnet only ensures the port won't get a SLAAC IPv6 address even if the network has an IPv6 subnet."
+          }
+        },
+        {
+          "name": "createServerIPv4Only (binds serverId)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "var body = pm.response.json();",
+                  "if (body && body.server && body.server.id) {",
+                  "    pm.collectionVariables.set('serverId', body.server.id);",
+                  "    console.log('serverId =', body.server.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Auth-Token",
+                "value": "{{authToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-OpenStack-Nova-API-Version",
+                "value": "2.67"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"server\": {\n    \"name\": \"test-vm-b-ipv4-only\",\n    \"flavorRef\": \"{{flavorId}}\",\n    \"networks\": [\n      {\n        \"port\": \"{{portId}}\"\n      }\n    ],\n    \"block_device_mapping_v2\": [\n      {\n        \"boot_index\": 0,\n        \"uuid\": \"{{imageId}}\",\n        \"source_type\": \"image\",\n        \"destination_type\": \"volume\",\n        \"volume_size\": 30,\n        \"volume_type\": \"{{volumeType}}\",\n        \"delete_on_termination\": true,\n        \"tag\": \"disk1\"\n      }\n    ],\n    \"security_groups\": [\n      {\n        \"name\": \"default\"\n      }\n    ]\n  }\n}"
+            },
+            "url": {
+              "raw": "{{computeUrl}}/servers",
+              "host": [
+                "{{computeUrl}}"
+              ],
+              "path": [
+                "servers"
+              ]
+            },
+            "description": "Ref: https://docs.openstack.org/api-ref/compute/#create-server\n\nUses `networks: [{ port: portId }]` so Nova attaches the IPv4-only port created above. The image is provisioned to a volume (`destination_type: volume`) using microversion 2.67 which allows `volume_type` in `block_device_mapping_v2`."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Scenario C: attach pre-created boot volume",
+      "description": "Pre-create a Cinder volume from the image so you can set the volume name yourself.\n\nOrder:\n1. createBootVolume \u2014 binds `bootVolumeId`\n2. (poll **getVolume** at top level until `status=available`)\n3. createServer (attach bootVolume)",
+      "item": [
+        {
+          "name": "createBootVolume (binds bootVolumeId)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "var body = pm.response.json();",
+                  "if (body && body.volume && body.volume.id) {",
+                  "    pm.collectionVariables.set('bootVolumeId', body.volume.id);",
+                  "    console.log('bootVolumeId =', body.volume.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Auth-Token",
+                "value": "{{authToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"volume\": {\n    \"name\": \"test-vm-c-prevolume-volume\",\n    \"size\": 30,\n    \"volume_type\": \"{{volumeType}}\",\n    \"imageRef\": \"{{imageId}}\"\n  }\n}"
+            },
+            "url": {
+              "raw": "{{volumeUrl}}/volumes",
+              "host": [
+                "{{volumeUrl}}"
+              ],
+              "path": [
+                "volumes"
+              ]
+            },
+            "description": "Pre-creates a bootable volume from the chosen image. `name` is what shows up in the dashboard / `cinder list`. Returns 202 with `volume.id`; wait until `status=available` (via **getVolume**) before booting from it."
+          }
+        },
+        {
+          "name": "createServer (attach bootVolume)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "var body = pm.response.json();",
+                  "if (body && body.server && body.server.id) {",
+                  "    pm.collectionVariables.set('serverId', body.server.id);",
+                  "    console.log('serverId =', body.server.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Auth-Token",
+                "value": "{{authToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-OpenStack-Nova-API-Version",
+                "value": "2.67"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"server\": {\n    \"name\": \"test-vm-c-prevolume\",\n    \"flavorRef\": \"{{flavorId}}\",\n    \"networks\": [\n      {\n        \"uuid\": \"{{networkId}}\"\n      }\n    ],\n    \"block_device_mapping_v2\": [\n      {\n        \"boot_index\": 0,\n        \"uuid\": \"{{bootVolumeId}}\",\n        \"source_type\": \"volume\",\n        \"destination_type\": \"volume\",\n        \"delete_on_termination\": true,\n        \"tag\": \"disk1\"\n      }\n    ],\n    \"security_groups\": [\n      {\n        \"name\": \"default\"\n      }\n    ]\n  }\n}"
+            },
+            "url": {
+              "raw": "{{computeUrl}}/servers",
+              "host": [
+                "{{computeUrl}}"
+              ],
+              "path": [
+                "servers"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "deletePort (after VM deleted)",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "X-Auth-Token",
+            "value": "{{authToken}}"
+          }
+        ],
+        "url": {
+          "raw": "{{networkUrl}}/v2.0/ports/{{portId}}",
+          "host": [
+            "{{networkUrl}}"
+          ],
+          "path": [
+            "v2.0",
+            "ports",
+            "{{portId}}"
+          ]
+        },
+        "description": "Ref: https://docs.openstack.org/api-ref/network/v2/#delete-port\n\nManually-created ports are NOT auto-deleted with the server. Run this AFTER the VM is deleted, otherwise Neutron returns `port in use`."
+      }
+    },
+    {
+      "name": "getVolume (poll until available)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-Auth-Token",
+            "value": "{{authToken}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{volumeUrl}}/volumes/{{bootVolumeId}}",
+          "host": [
+            "{{volumeUrl}}"
+          ],
+          "path": [
+            "volumes",
+            "{{bootVolumeId}}"
+          ]
+        },
+        "description": "Re-send every ~3 seconds until `volume.status` is `available`."
+      }
+    },
+    {
+      "name": "getServer (binds bootVolume)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "var body = pm.response.json();",
+              "var vols = body && body.server && body.server['os-extended-volumes:volumes_attached'];",
+              "if (vols && vols.length && vols[0].id) {",
+              "    pm.collectionVariables.set('bootVolume', vols[0].id);",
+              "    console.log('bootVolume =', vols[0].id);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-Auth-Token",
+            "value": "{{authToken}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{computeUrl}}/servers/{{serverId}}",
+          "host": [
+            "{{computeUrl}}"
+          ],
+          "path": [
+            "servers",
+            "{{serverId}}"
+          ]
+        },
+        "description": "Ref: https://docs.openstack.org/api-ref/compute/#show-server-details\n\nTest script captures the first attached volume id into `bootVolume` (used by **renameBootVolume**)."
+      }
+    },
+    {
+      "name": "renameBootVolume",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "X-Auth-Token",
+            "value": "{{authToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"volume\": {\n    \"name\": \"renamed-boot-volume\"\n  }\n}"
+        },
+        "url": {
+          "raw": "{{volumeUrl}}/volumes/{{bootVolume}}",
+          "host": [
+            "{{volumeUrl}}"
+          ],
+          "path": [
+            "volumes",
+            "{{bootVolume}}"
+          ]
+        },
+        "description": "Run AFTER createServer + the server reaching ACTIVE. Renames the auto-created boot volume to the value in the body."
+      }
+    },
+    {
+      "name": "rebootServer (soft)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-Auth-Token",
+            "value": "{{authToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reboot\": {\n    \"type\": \"soft\"\n  }\n}"
+        },
+        "url": {
+          "raw": "{{computeUrl}}/servers/{{serverId}}/action",
+          "host": [
+            "{{computeUrl}}"
+          ],
+          "path": [
+            "servers",
+            "{{serverId}}",
+            "action"
+          ]
+        },
+        "description": "Ref: https://docs.openstack.org/api-ref/compute/#reboot-server"
+      }
+    },
+    {
+      "name": "changePassword",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-Auth-Token",
+            "value": "{{authToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"changePassword\": {\n    \"adminPass\": \"{{adminPass}}\"\n  }\n}"
+        },
+        "url": {
+          "raw": "{{computeUrl}}/servers/{{serverId}}/action",
+          "host": [
+            "{{computeUrl}}"
+          ],
+          "path": [
+            "servers",
+            "{{serverId}}",
+            "action"
+          ]
+        },
+        "description": "Ref: https://docs.openstack.org/api-ref/compute/#change-administrative-password-changepassword-action\n\nPassword: min 12 chars with upper, lower, digit, and special char. Uses qemu-guest-agent on the host."
+      }
+    },
+    {
+      "name": "deleteServer",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "X-Auth-Token",
+            "value": "{{authToken}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{computeUrl}}/servers/{{serverId}}",
+          "host": [
+            "{{computeUrl}}"
+          ],
+          "path": [
+            "servers",
+            "{{serverId}}"
+          ]
+        },
+        "description": "Ref: https://docs.openstack.org/api-ref/compute/#delete-server"
+      }
+    },
+    {
+      "name": "deleteVolume (after VM deleted)",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "X-Auth-Token",
+            "value": "{{authToken}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{volumeUrl}}/volumes/{{bootVolumeId}}",
+          "host": [
+            "{{volumeUrl}}"
+          ],
+          "path": [
+            "volumes",
+            "{{bootVolumeId}}"
+          ]
+        },
+        "description": "Ref: https://docs.openstack.org/api-ref/block-storage/v3/#delete-a-volume\n\nDeletes the Cinder volume referenced by `bootVolumeId`. The volume must not be attached to any server (status `available` or `error`). If you set `delete_on_termination: true` when booting from this volume, deleting the server auto-deletes the volume \u2014 you only need this request for orphaned volumes (e.g. created via **createBootVolume** then never attached)."
+      }
+    }
+  ]
+}
